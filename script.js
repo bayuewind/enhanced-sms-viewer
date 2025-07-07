@@ -2,6 +2,15 @@
 let smsData = {};
 let filteredContacts = {};
 let darkModeEnabled = false;
+let currentPhoneBrand = "auto";
+let messageAggregationEnabled = false;
+
+// Filter state for VIVO specific options
+let vivoFilters = {
+    smsType: "all",
+    simCard: "all", 
+    verifyCode: "all"
+};
 
 // DOM Elements
 const fileInput = document.getElementById("file-input");
@@ -34,15 +43,41 @@ fileInput.addEventListener("change", (e) => {
 });
 
 function handleFile(file) {
-    if (file && file.type === "text/xml") {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            parseXML(e.target.result);
-        };
-        reader.readAsText(file);
-    } else {
-        alert("Please upload a valid XML file.");
+    if (!file) {
+        showErrorMessage("No file selected.");
+        return;
     }
+    
+    if (file.type !== "text/xml" && !file.name.toLowerCase().endsWith('.xml')) {
+        showErrorMessage("Please upload a valid XML file.");
+        return;
+    }
+    
+    if (file.size > 50 * 1024 * 1024) { // 50MB limit
+        showErrorMessage("File is too large. Please select a file smaller than 50MB.");
+        return;
+    }
+    
+    showLoadingIndicator(true);
+    
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        try {
+            parseXML(e.target.result);
+        } catch (error) {
+            console.error("Error parsing XML:", error);
+            showErrorMessage("Failed to parse XML file. Please ensure it's a valid SMS backup file.");
+        } finally {
+            showLoadingIndicator(false);
+        }
+    };
+    
+    reader.onerror = () => {
+        showErrorMessage("Failed to read the file.");
+        showLoadingIndicator(false);
+    };
+    
+    reader.readAsText(file);
 }
 
 
@@ -79,18 +114,80 @@ contactFilter.addEventListener("change", applyContactFilter);
 
 darkModeToggle.addEventListener("click", toggleDarkMode);
 
-// Handle File Upload
-function handleFile(file) {
-    if (file && file.type === "text/xml") {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            parseXML(e.target.result);
-        };
-        reader.readAsText(file);
+// Add refresh stats button listener
+document.getElementById("refresh-stats").addEventListener("click", () => {
+    if (Object.keys(smsData).length > 0) {
+        displayStatistics();
+        showSuccessMessage("Statistics refreshed successfully!");
     } else {
-        alert("Please upload a valid XML file.");
+        showErrorMessage("No SMS data loaded. Please upload an XML file first.");
     }
-}
+});
+
+// DOM Content Loaded - Initialize event listeners
+document.addEventListener('DOMContentLoaded', function() {
+    // Phone brand selection handler
+    const phoneBrandSelect = document.getElementById("phone-brand");
+    if (phoneBrandSelect) {
+        phoneBrandSelect.addEventListener("change", (e) => {
+            currentPhoneBrand = e.target.value;
+            const vivoFilters = document.getElementById("vivo-filters");
+            
+            if (currentPhoneBrand === "vivo") {
+                vivoFilters.style.display = "block";
+            } else {
+                vivoFilters.style.display = "none";
+            }
+            
+            // Re-apply filters if data is loaded
+            if (Object.keys(smsData).length > 0) {
+                applyVivoFilters();
+            }
+        });
+    }
+
+    // Message aggregation handler  
+    const messageAggregationCheckbox = document.getElementById("message-aggregation");
+    if (messageAggregationCheckbox) {
+        messageAggregationCheckbox.addEventListener("change", (e) => {
+            messageAggregationEnabled = e.target.checked;
+            console.log("Message aggregation toggled:", messageAggregationEnabled);
+            
+            // Refresh the contact list to show/hide aggregation
+            populateContactList();
+            
+            // Clear the chat window
+            chatWindow.innerHTML = '<p class="text-center text-muted">Select a contact to view messages</p>';
+        });
+    }
+
+    // VIVO specific filter handlers
+    const smsTypeFilter = document.getElementById("sms-type-filter");
+    if (smsTypeFilter) {
+        smsTypeFilter.addEventListener("change", (e) => {
+            vivoFilters.smsType = e.target.value;
+            applyVivoFilters();
+        });
+    }
+
+    const simCardFilter = document.getElementById("sim-card-filter");
+    if (simCardFilter) {
+        simCardFilter.addEventListener("change", (e) => {
+            vivoFilters.simCard = e.target.value;
+            applyVivoFilters();
+        });
+    }
+
+    const verifyCodeFilter = document.getElementById("verify-code-filter");
+    if (verifyCodeFilter) {
+        verifyCodeFilter.addEventListener("change", (e) => {
+            vivoFilters.verifyCode = e.target.value;
+            applyVivoFilters();
+        });
+    }
+});
+
+// Handle File Upload - Main function
 
 
 // Normalize phone numbers
@@ -112,31 +209,239 @@ function normalizePhoneNumber(phone) {
 }
 
 
+// Error handling and UI feedback functions
+function showErrorMessage(message) {
+    // Remove any existing error messages
+    const existingError = document.querySelector('.error-message');
+    if (existingError) {
+        existingError.remove();
+    }
+    
+    // Create and show new error message
+    const errorDiv = document.createElement('div');
+    errorDiv.className = 'alert alert-danger alert-dismissible fade show error-message';
+    errorDiv.innerHTML = `
+        <strong>Error:</strong> ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    `;
+    
+    // Insert after the upload area
+    const uploadArea = document.getElementById('upload-area');
+    uploadArea.parentNode.insertBefore(errorDiv, uploadArea.nextSibling);
+    
+    // Auto-dismiss after 5 seconds
+    setTimeout(() => {
+        if (errorDiv.parentNode) {
+            errorDiv.remove();
+        }
+    }, 5000);
+}
+
+function showSuccessMessage(message) {
+    // Remove any existing success messages
+    const existingSuccess = document.querySelector('.success-message');
+    if (existingSuccess) {
+        existingSuccess.remove();
+    }
+    
+    // Create and show success message
+    const successDiv = document.createElement('div');
+    successDiv.className = 'alert alert-success alert-dismissible fade show success-message';
+    successDiv.innerHTML = `
+        <strong>Success:</strong> ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    `;
+    
+    // Insert after the upload area
+    const uploadArea = document.getElementById('upload-area');
+    uploadArea.parentNode.insertBefore(successDiv, uploadArea.nextSibling);
+    
+    // Auto-dismiss after 3 seconds
+    setTimeout(() => {
+        if (successDiv.parentNode) {
+            successDiv.remove();
+        }
+    }, 3000);
+}
+
+function showLoadingIndicator(show) {
+    const uploadArea = document.getElementById('upload-area');
+    
+    if (show) {
+        uploadArea.innerHTML = `
+            <div class="d-flex align-items-center justify-content-center">
+                <div class="spinner-border text-primary me-3" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <div>
+                    <h5><i class="fas fa-cog fa-spin"></i> Processing SMS file...</h5>
+                    <p>Please wait while we parse your data</p>
+                </div>
+            </div>
+        `;
+        uploadArea.style.pointerEvents = 'none';
+    } else {
+        uploadArea.innerHTML = `
+            <h5><i class="fa-solid fa-cloud-upload-alt"></i> Drag & Drop your SMS XML file here</h5>
+            <p>or click to upload</p>
+        `;
+        uploadArea.style.pointerEvents = 'auto';
+    }
+}
+
 // Parse XML File
 function parseXML(xmlString) {
-    const parser = new DOMParser();
-    const xmlDoc = parser.parseFromString(xmlString, "text/xml");
-    const messages = xmlDoc.getElementsByTagName("sms");
-
-    smsData = {};
-
-    Array.from(messages).forEach((msg) => {
-        let address = msg.getAttribute("address");
-        address = normalizePhoneNumber(address); // Normalisiere die Telefonnummer
-
-        const readableDate = msg.getAttribute("readable_date");
-        const body = msg.getAttribute("body");
-        const type = msg.getAttribute("type"); // 1 = Received, 2 = Sent
-
-        if (!smsData[address]) {
-            smsData[address] = { name: msg.getAttribute("contact_name") || "Unknown", messages: [] };
+    showLoadingIndicator(true);
+    
+    try {
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(xmlString, "text/xml");
+        
+        // Check for parsing errors
+        const parseError = xmlDoc.getElementsByTagName("parsererror");
+        if (parseError.length > 0) {
+            throw new Error("XML parsing failed: Invalid XML format");
         }
-
-        smsData[address].messages.push({ readableDate, body, type });
-    });
-
-    console.log("Parsed SMS Data with Normalized Numbers:", smsData);
-    populateContactList();
+        
+        // Try different SMS XML formats
+        let messages = xmlDoc.getElementsByTagName("sms"); // Standard SMS Backup & Restore format
+        let isVivoFormat = false;
+        
+        // If no 'sms' elements found, try vivo format
+        if (messages.length === 0) {
+            messages = xmlDoc.getElementsByTagName("SmsLocal"); // Vivo format
+            isVivoFormat = true;
+        }
+        
+        if (messages.length === 0) {
+            throw new Error("No SMS messages found in the file. Supported formats: SMS Backup & Restore, Vivo SMS format");
+        }
+        
+        smsData = {};
+        let processedCount = 0;
+        
+        Array.from(messages).forEach((msg, index) => {
+            try {
+                let address, readableDate, body, type, contactName;
+                
+                if (isVivoFormat) {
+                    // Vivo format parsing
+                    address = msg.getElementsByTagName("SmsAddress")[0]?.textContent;
+                    const smsDateElement = msg.getElementsByTagName("SmsDate")[0];
+                    const smsTimeElement = msg.getElementsByTagName("SmsTime")[0];
+                    const smsBodyElement = msg.getElementsByTagName("SmsBody")[0];
+                    const smsTypeElement = msg.getElementsByTagName("SmsType")[0];
+                    const simInfoElement = msg.getElementsByTagName("SIM_Info")[0];
+                    const verifyCodeElement = msg.getElementsByTagName("verifyCode")[0];
+                    
+                    // Convert timestamp to readable date
+                    if (smsTimeElement && smsTimeElement.textContent) {
+                        const timestamp = parseInt(smsTimeElement.textContent);
+                        if (timestamp && timestamp > 0) {
+                            readableDate = new Date(timestamp).toLocaleString('zh-CN', {
+                                year: 'numeric',
+                                month: '2-digit',
+                                day: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                second: '2-digit'
+                            });
+                        }
+                    }
+                    
+                    // Extract body from CDATA
+                    if (smsBodyElement) {
+                        body = smsBodyElement.textContent || "";
+                        // Remove # symbols from beginning and end if present
+                        body = body.replace(/^#/, '').replace(/#$/, '');
+                    }
+                    
+                    type = smsTypeElement ? smsTypeElement.textContent : "1";
+                    
+                    // Try to extract contact name from body (for business messages)
+                    contactName = "Unknown";
+                    if (body && body.includes("【") && body.includes("】")) {
+                        const match = body.match(/【([^】]+)】/);
+                        if (match) {
+                            contactName = match[1];
+                        }
+                    }
+                    
+                    // Store VIVO specific fields
+                    var vivoData = {
+                        simInfo: simInfoElement ? simInfoElement.textContent : "1",
+                        verifyCode: verifyCodeElement ? verifyCodeElement.textContent : "0"
+                    };
+                } else {
+                    // Standard format parsing
+                    address = msg.getAttribute("address");
+                    readableDate = msg.getAttribute("readable_date");
+                    body = msg.getAttribute("body");
+                    type = msg.getAttribute("type");
+                    contactName = msg.getAttribute("contact_name") || "Unknown";
+                }
+                
+                // Skip invalid entries
+                if (!address || !body) {
+                    return;
+                }
+                
+                // Normalize phone number
+                address = normalizePhoneNumber(address);
+                
+                if (!smsData[address]) {
+                    smsData[address] = { 
+                        name: contactName, 
+                        messages: [] 
+                    };
+                }
+                
+                const messageData = { 
+                    readableDate: readableDate || "Unknown Date", 
+                    body: body || "", 
+                    type: type || "1"
+                };
+                
+                // Add VIVO specific data if available
+                if (isVivoFormat && vivoData) {
+                    messageData.vivo = vivoData;
+                }
+                
+                smsData[address].messages.push(messageData);
+                
+                processedCount++;
+                
+                // Update progress for large files (removed since updateLoadingProgress doesn't exist yet)
+                
+            } catch (msgError) {
+                console.warn(`Error processing message ${index}:`, msgError);
+            }
+        });
+        
+        if (processedCount === 0) {
+            throw new Error("No valid SMS messages could be processed from the file");
+        }
+        
+        console.log(`Parsed ${processedCount} SMS messages from ${isVivoFormat ? 'Vivo' : 'Standard'} format`);
+        console.log("Parsed SMS Data:", smsData);
+        
+        // Auto-detect VIVO format and update UI
+        if (isVivoFormat) {
+            currentPhoneBrand = "vivo";
+            document.getElementById("phone-brand").value = "vivo";
+            document.getElementById("vivo-filters").style.display = "block";
+        }
+        
+        populateContactList();
+        displayStatistics();
+        showSuccessMessage(`Successfully loaded ${processedCount} messages from ${Object.keys(smsData).length} contacts${isVivoFormat ? ' (VIVO格式已自动识别)' : ''}`);
+        
+    } catch (error) {
+        console.error("XML parsing error:", error);
+        showErrorMessage(`Failed to parse XML file: ${error.message}`);
+    } finally {
+        showLoadingIndicator(false);
+    }
 }
 
 
@@ -155,34 +460,291 @@ function displayMessages(address) {
     chatWindow.innerHTML = "";
 
     if (!smsData[address]) return;
-
-    smsData[address].messages.forEach((msg) => {
-        const messageDiv = document.createElement("div");
-        messageDiv.className = `d-flex ${
-            msg.type === "1" ? "justify-content-start" : "justify-content-end"
-        } mb-2`;
-
-        const card = document.createElement("div");
-        card.className = `card ${
-            msg.type === "1" ? "incoming" : "outgoing"
-        }`;
-        card.style.maxWidth = "60%";
-
-        const cardBody = document.createElement("div");
-        cardBody.className = "card-body";
-        cardBody.textContent = msg.body;
-
-        const cardFooter = document.createElement("div");
-        cardFooter.className = "card-footer text-muted small";
-        cardFooter.textContent = msg.readableDate;
-
-        card.appendChild(cardBody);
-        card.appendChild(cardFooter);
-        messageDiv.appendChild(card);
-        chatWindow.appendChild(messageDiv);
+    
+    // Highlight selected contact
+    document.querySelectorAll('#contact-list .list-group-item').forEach(item => {
+        item.classList.remove('active');
+    });
+    
+    // Find and highlight the clicked contact
+    document.querySelectorAll('#contact-list .list-group-item').forEach(item => {
+        if (item.textContent.includes(address)) {
+            item.classList.add('active');
+        }
     });
 
+    // Use DocumentFragment for better performance
+    const fragment = document.createDocumentFragment();
+    
+    // Filter messages based on VIVO filters if applicable
+    let messages = [...smsData[address].messages].filter(passesVivoFilters);
+    
+    // Show contact info header
+    const contactHeader = document.createElement("div");
+    contactHeader.className = "text-center mb-3 p-2 bg-light rounded";
+    contactHeader.innerHTML = `
+        <h6 class="mb-1">${smsData[address].name}</h6>
+        <small class="text-muted">${address} • ${messages.length} messages</small>
+        ${currentPhoneBrand === "vivo" ? 
+            `<br><small class="text-info">VIVO格式 | SIM卡筛选已应用</small>` : ''}
+    `;
+    fragment.appendChild(contactHeader);
+
+    if (messageAggregationEnabled) {
+        // Group messages by sender/brand
+        const messageGroups = groupMessagesBySender(messages, smsData[address].name);
+        
+        messageGroups.forEach(group => {
+            const groupDiv = createMessageGroup(group);
+            fragment.appendChild(groupDiv);
+        });
+    } else {
+        // Display individual messages
+        messages.forEach((msg, index) => {
+            const messageDiv = createIndividualMessage(msg, index);
+            fragment.appendChild(messageDiv);
+        });
+    }
+    
+    chatWindow.appendChild(fragment);
     chatWindow.scrollTop = chatWindow.scrollHeight;
+}
+
+// Display aggregated messages from multiple addresses with same contact name
+function displayAggregatedMessages(aggregatedData) {
+    chatWindow.innerHTML = "";
+    
+    // Highlight selected contact (remove any previous selection)
+    document.querySelectorAll('#contact-list .list-group-item').forEach(item => {
+        item.classList.remove('active');
+    });
+    
+    // Find and highlight the current aggregated contact
+    document.querySelectorAll('#contact-list .list-group-item').forEach(item => {
+        if (item.textContent.includes(aggregatedData.name) && item.textContent.includes('聚合')) {
+            item.classList.add('active');
+        }
+    });
+
+    // Use DocumentFragment for better performance
+    const fragment = document.createDocumentFragment();
+    
+    // Filter messages based on VIVO filters if applicable
+    let allMessages = aggregatedData.messages.filter(passesVivoFilters);
+    
+    // Sort all messages by timestamp
+    allMessages.sort((a, b) => {
+        return new Date(a.readableDate) - new Date(b.readableDate);
+    });
+    
+    // Show aggregated contact info header
+    const contactHeader = document.createElement("div");
+    contactHeader.className = "text-center mb-3 p-2 bg-light rounded";
+    contactHeader.innerHTML = `
+        <h6 class="mb-1">${aggregatedData.name} <small class="text-success">聚合联系人</small></h6>
+        <small class="text-muted">${aggregatedData.addresses.length}个号码 • ${allMessages.length} messages</small>
+        <br><small class="text-info">${aggregatedData.addresses.join(', ')}</small>
+        ${currentPhoneBrand === "vivo" ? 
+            `<br><small class="text-info">VIVO格式 | SIM卡筛选已应用</small>` : ''}
+    `;
+    fragment.appendChild(contactHeader);
+
+    if (messageAggregationEnabled) {
+        // Group messages by sender/brand for this aggregated contact
+        const messageGroups = groupMessagesBySender(allMessages, aggregatedData.name);
+        
+        messageGroups.forEach(group => {
+            const groupDiv = createMessageGroup(group);
+            fragment.appendChild(groupDiv);
+        });
+    } else {
+        // Display individual messages
+        allMessages.forEach((msg, index) => {
+            const messageDiv = createIndividualMessage(msg, index);
+            fragment.appendChild(messageDiv);
+        });
+    }
+    
+    chatWindow.appendChild(fragment);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+}
+
+// Group messages by sender/brand for aggregation
+function groupMessagesBySender(messages, contactName) {
+    // First, group all messages by senderKey (not just adjacent ones)
+    const messageGroups = {};
+    
+    messages.forEach((msg, index) => {
+        const senderKey = getSenderKey(msg, contactName);
+        const senderName = getSenderName(msg, contactName);
+        
+        if (!messageGroups[senderKey]) {
+            messageGroups[senderKey] = {
+                senderKey,
+                senderName,
+                messages: [],
+                type: msg.type
+            };
+        }
+        
+        messageGroups[senderKey].messages.push(msg);
+    });
+    
+    // Convert to array and sort by first message timestamp if possible
+    const groups = Object.values(messageGroups);
+    groups.sort((a, b) => {
+        // Try to sort by timestamp if available
+        const aTime = a.messages[0].readableDate;
+        const bTime = b.messages[0].readableDate;
+        return aTime.localeCompare(bTime);
+    });
+    
+    return groups;
+}
+
+// Get unique sender key for grouping (based on contact name, not message content)
+function getSenderKey(msg, contactName) {
+    // If contact has a proper name (not "Unknown"), use that as the sender key
+    if (contactName && contactName !== "Unknown" && contactName !== "(Unknown)") {
+        return `${contactName}_${msg.type}`;
+    }
+    
+    // For unknown contacts, try to extract brand name from message content
+    if (msg.body.includes("【") && msg.body.includes("】")) {
+        const match = msg.body.match(/【([^】]+)】/);
+        if (match) {
+            return `${match[1]}_${msg.type}`;
+        }
+    }
+    
+    // Fallback: group by message type only
+    return `unknown_${msg.type}`;
+}
+
+// Get display name for sender
+function getSenderName(msg, contactName) {
+    // If contact has a proper name, use that
+    if (contactName && contactName !== "Unknown" && contactName !== "(Unknown)") {
+        return contactName;
+    }
+    
+    // Try to extract brand name from message content
+    if (msg.body.includes("【") && msg.body.includes("】")) {
+        const match = msg.body.match(/【([^】]+)】/);
+        if (match) {
+            return match[1];
+        }
+    }
+    
+    // Fallback names
+    return msg.type === "1" ? "收到的消息" : "发送的消息";
+}
+
+// Create aggregated message group
+function createMessageGroup(group) {
+    const groupDiv = document.createElement("div");
+    groupDiv.className = `d-flex ${
+        group.type === "1" ? "justify-content-start" : "justify-content-end"
+    } mb-3`;
+
+    const card = document.createElement("div");
+    card.className = `card ${
+        group.type === "1" ? "incoming" : "outgoing"
+    } message-group`;
+    card.style.maxWidth = "75%";
+
+    const cardHeader = document.createElement("div");
+    cardHeader.className = "card-header py-2 d-flex justify-content-between align-items-center";
+    cardHeader.innerHTML = `
+        <strong>${group.senderName}</strong>
+        <span class="badge bg-secondary">${group.messages.length}</span>
+    `;
+
+    const cardBody = document.createElement("div");
+    cardBody.className = "card-body p-2";
+    
+    // Create collapsed/expanded view
+    const previewDiv = document.createElement("div");
+    previewDiv.className = "message-preview";
+    previewDiv.innerHTML = `
+        <div class="mb-2">${group.messages[0].body}</div>
+        ${group.messages.length > 1 ? 
+            `<small class="text-muted">... 还有${group.messages.length - 1}条消息</small>` : ''}
+    `;
+    
+    const detailDiv = document.createElement("div");
+    detailDiv.className = "message-details" ;
+    detailDiv.style.display = "none";
+    
+    group.messages.forEach((msg, index) => {
+        const msgItem = document.createElement("div");
+        msgItem.className = "border-bottom pb-2 mb-2";
+        msgItem.innerHTML = `
+            <div>${msg.body}</div>
+            <small class="text-muted d-flex justify-content-between">
+                <span>${msg.readableDate}</span>
+                ${msg.vivo ? `<span>SIM${msg.vivo.simInfo} ${msg.vivo.verifyCode === "1" ? "验证码" : ""}</span>` : ''}
+            </small>
+        `;
+        detailDiv.appendChild(msgItem);
+    });
+    
+    // Toggle functionality
+    cardHeader.style.cursor = "pointer";
+    cardHeader.addEventListener("click", () => {
+        const isExpanded = detailDiv.style.display === "block";
+        previewDiv.style.display = isExpanded ? "block" : "none";
+        detailDiv.style.display = isExpanded ? "none" : "block";
+    });
+
+    cardBody.appendChild(previewDiv);
+    cardBody.appendChild(detailDiv);
+    card.appendChild(cardHeader);
+    card.appendChild(cardBody);
+    groupDiv.appendChild(card);
+    
+    return groupDiv;
+}
+
+// Create individual message
+function createIndividualMessage(msg, index) {
+    const messageDiv = document.createElement("div");
+    messageDiv.className = `d-flex ${
+        msg.type === "1" ? "justify-content-start" : "justify-content-end"
+    } mb-2`;
+
+    const card = document.createElement("div");
+    card.className = `card ${
+        msg.type === "1" ? "incoming" : "outgoing"
+    }`;
+    card.style.maxWidth = "70%";
+
+    const cardBody = document.createElement("div");
+    cardBody.className = "card-body p-2";
+    cardBody.textContent = msg.body;
+
+    const cardFooter = document.createElement("div");
+    cardFooter.className = "card-footer text-muted small p-1";
+    
+    let footerContent = `
+        <i class="fas fa-${msg.type === "1" ? "arrow-down text-success" : "arrow-up text-primary"}"></i>
+        ${msg.readableDate}
+    `;
+    
+    // Add VIVO specific info if available
+    if (msg.vivo && currentPhoneBrand === "vivo") {
+        footerContent += `
+            <br><small>SIM${msg.vivo.simInfo} ${msg.vivo.verifyCode === "1" ? "• 验证码" : ""}</small>
+        `;
+    }
+    
+    cardFooter.innerHTML = footerContent;
+
+    card.appendChild(cardBody);
+    card.appendChild(cardFooter);
+    messageDiv.appendChild(card);
+    
+    return messageDiv;
 }
 
 
@@ -201,16 +763,148 @@ function populateContacts() {
 
 function populateContactList() {
     contactList.innerHTML = "";
+    
+    // Use DocumentFragment for better performance
+    const fragment = document.createDocumentFragment();
+    
+    // First, filter and aggregate contacts by name if aggregation is enabled
+    let contactsToDisplay = {};
+    
+    if (messageAggregationEnabled) {
+        // Aggregate contacts by name
+        const aggregatedContacts = {};
+        
+        for (const [address, data] of Object.entries(smsData)) {
+            const filteredMessages = data.messages.filter(passesVivoFilters);
+            if (filteredMessages.length > 0) {
+                const contactName = data.name;
+                
+                if (!aggregatedContacts[contactName]) {
+                    aggregatedContacts[contactName] = {
+                        name: contactName,
+                        addresses: [],
+                        messages: [],
+                        filteredCount: 0,
+                        totalCount: 0
+                    };
+                }
+                
+                aggregatedContacts[contactName].addresses.push(address);
+                aggregatedContacts[contactName].messages.push(...filteredMessages);
+                aggregatedContacts[contactName].filteredCount += filteredMessages.length;
+                aggregatedContacts[contactName].totalCount += smsData[address].messages.length;
+            }
+        }
+        
+        // Convert aggregated contacts to display format
+        for (const [contactName, aggregatedData] of Object.entries(aggregatedContacts)) {
+            const primaryAddress = aggregatedData.addresses[0]; // Use first address as primary
+            contactsToDisplay[primaryAddress] = {
+                name: contactName,
+                addresses: aggregatedData.addresses,
+                messages: aggregatedData.messages,
+                filteredCount: aggregatedData.filteredCount,
+                totalCount: aggregatedData.totalCount,
+                isAggregated: aggregatedData.addresses.length > 1
+            };
+        }
+    } else {
+        // Normal mode - no aggregation
+        for (const [address, data] of Object.entries(smsData)) {
+            const filteredMessages = data.messages.filter(passesVivoFilters);
+            if (filteredMessages.length > 0) {
+                contactsToDisplay[address] = {
+                    ...data,
+                    addresses: [address],
+                    messages: filteredMessages,
+                    filteredCount: filteredMessages.length,
+                    totalCount: smsData[address].messages.length,
+                    isAggregated: false
+                };
+            }
+        }
+    }
+    
+    // Sort contacts by filtered message count (most active first)
+    const sortedContacts = Object.entries(contactsToDisplay)
+        .sort(([,a], [,b]) => b.filteredCount - a.filteredCount);
 
-    Object.entries(smsData).forEach(([address, data]) => {
+    sortedContacts.forEach(([primaryAddress, data]) => {
         const listItem = document.createElement("li");
-        listItem.className = "list-group-item";
-        listItem.textContent = `${data.name} (${address})`;
-        listItem.addEventListener("click", () => displayMessages(address));
-        contactList.appendChild(listItem);
+        listItem.className = "list-group-item d-flex justify-content-between align-items-center";
+        
+        // Add message count badge with filter info
+        const filteredCount = data.filteredCount;
+        const totalCount = data.totalCount;
+        const badgeText = (currentPhoneBrand === "vivo" && filteredCount !== totalCount) ? 
+            `${filteredCount}/${totalCount}` : `${filteredCount}`;
+        
+        // Display aggregated or single contact info
+        const addressInfo = data.isAggregated ? 
+            `${data.addresses.length}个号码` : 
+            primaryAddress;
+        
+        listItem.innerHTML = `
+            <div>
+                <strong>${data.name}</strong>
+                ${data.isAggregated ? '<small class="text-success ms-1">聚合</small>' : ''}
+                <br>
+                <small class="text-muted">${addressInfo}</small>
+                ${currentPhoneBrand === "vivo" ? `<br><small class="text-info">VIVO</small>` : ''}
+            </div>
+            <span class="badge bg-primary rounded-pill">${badgeText}</span>
+        `;
+        
+        // Click handler for aggregated or single contact
+        listItem.addEventListener("click", () => {
+            if (data.isAggregated) {
+                displayAggregatedMessages(data);
+            } else {
+                displayMessages(primaryAddress);
+            }
+        });
+        
+        fragment.appendChild(listItem);
     });
+    
+    contactList.appendChild(fragment);
 }
 
+
+// Calculate Statistics for all contacts
+function calculateStatistics() {
+    const stats = [];
+    
+    for (const [address, data] of Object.entries(smsData)) {
+        const messages = data.messages;
+        const sentMessages = messages.filter(msg => msg.type === "2").length;
+        const receivedMessages = messages.filter(msg => msg.type === "1").length;
+        
+        // Calculate message lengths
+        const messageLengths = messages.map(msg => msg.body.length);
+        const longestMessage = messageLengths.length > 0 ? Math.max(...messageLengths) : 0;
+        const shortestMessage = messageLengths.length > 0 ? Math.min(...messageLengths) : 0;
+        
+        stats.push({
+            address: address,
+            contact: data.name || "Unknown",
+            totalMessages: messages.length,
+            sentMessages: sentMessages,
+            receivedMessages: receivedMessages,
+            longestMessage: longestMessage,
+            shortestMessage: shortestMessage,
+            averageLength: messageLengths.length > 0 ? 
+                Math.round(messageLengths.reduce((a, b) => a + b, 0) / messageLengths.length) : 0
+        });
+    }
+    
+    return stats.sort((a, b) => b.totalMessages - a.totalMessages);
+}
+
+// Calculate Top Contacts based on message count
+function calculateTopContacts(stats) {
+    return stats.slice(0, 10); // Return top 10 contacts
+}
 
 // Display Messages in Chat Window
 function displayStatistics() {
@@ -289,16 +983,60 @@ function applyContactFilter() {
     populateContacts();
 }
 
+// Apply VIVO specific filters
+function applyVivoFilters() {
+    if (currentPhoneBrand !== "vivo") return;
+    
+    // Re-populate contact list with filtered data
+    populateContactList();
+}
+
+// Check if message passes VIVO filters
+function passesVivoFilters(message) {
+    if (currentPhoneBrand !== "vivo" || !message.vivo) return true;
+    
+    const { smsType, simCard, verifyCode } = vivoFilters;
+    const { simInfo, verifyCode: msgVerifyCode } = message.vivo;
+    
+    // Filter by SMS type
+    if (smsType !== "all" && message.type !== smsType) {
+        return false;
+    }
+    
+    // Filter by SIM card
+    if (simCard !== "all" && simInfo !== simCard) {
+        return false;
+    }
+    
+    // Filter by verify code
+    if (verifyCode !== "all" && msgVerifyCode !== verifyCode) {
+        return false;
+    }
+    
+    return true;
+}
+
 // Export Functions
 function exportCSV() {
-    const csvContent = "data:text/csv;charset=utf-8," + generateCSVContent();
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "conversation.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (Object.keys(smsData).length === 0) {
+        showErrorMessage("No data to export. Please load an SMS file first.");
+        return;
+    }
+    
+    try {
+        const csvContent = "data:text/csv;charset=utf-8," + generateCSVContent();
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `sms_export_${new Date().toISOString().split('T')[0]}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showSuccessMessage("CSV file exported successfully!");
+    } catch (error) {
+        console.error("Error exporting CSV:", error);
+        showErrorMessage("Failed to export CSV file.");
+    }
 }
 
 async function exportPDF() {
@@ -368,14 +1106,32 @@ async function exportPDF() {
 
 
 function exportJSON() {
-    const jsonContent = "data:application/json;charset=utf-8," + JSON.stringify(smsData);
-    const encodedUri = encodeURI(jsonContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "conversation.json");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (Object.keys(smsData).length === 0) {
+        showErrorMessage("No data to export. Please load an SMS file first.");
+        return;
+    }
+    
+    try {
+        const exportData = {
+            exportDate: new Date().toISOString(),
+            totalContacts: Object.keys(smsData).length,
+            totalMessages: Object.values(smsData).reduce((total, contact) => total + contact.messages.length, 0),
+            data: smsData
+        };
+        
+        const jsonContent = "data:application/json;charset=utf-8," + JSON.stringify(exportData, null, 2);
+        const encodedUri = encodeURI(jsonContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `sms_export_${new Date().toISOString().split('T')[0]}.json`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showSuccessMessage("JSON file exported successfully!");
+    } catch (error) {
+        console.error("Error exporting JSON:", error);
+        showErrorMessage("Failed to export JSON file.");
+    }
 }
 
 function generateCSVContent() {

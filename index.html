@@ -137,6 +137,41 @@ h5 {
     font-weight: bold;
 }
 
+/* Message aggregation styles */
+.message-group .card-header {
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.message-group .card-header:hover {
+    background-color: #f8f9fa;
+}
+
+.message-details {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.form-check-label {
+    cursor: pointer;
+}
+
+/* VIVO filter styles */
+#vivo-filters {
+    animation: slideDown 0.3s ease-out;
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
     </style>
 </head>
 <body>
@@ -179,6 +214,9 @@ h5 {
 						<button id="toggle-search" class="btn btn-outline-secondary btn-sm mx-1">
 							<i class="fas fa-search"></i> Search
 						</button>
+						<button id="refresh-stats" class="btn btn-outline-info btn-sm mx-1" title="Refresh Statistics">
+							<i class="fas fa-chart-bar"></i> Stats
+						</button>
 					</div>
                 <!-- Export and Search Controls -->
 					<div class="btn-group">
@@ -192,15 +230,96 @@ h5 {
 						</ul>
 					</div>
 				</div>
-                <!-- Search Bar -->
-				<div id="search-bar-container" class="search-bar-collapsed mb-3">
+                <!-- Conversation Search Bar -->
+				<div id="search-bar" class="mb-3" style="display: none;">
 					<input type="text" id="conversation-search" class="form-control" placeholder="Search in conversation...">
 				</div>
 
+				<!-- Brand and Filter Options -->
+				<div class="mb-3">
+					<div class="row g-2">
+						<div class="col-md-4">
+							<label for="phone-brand" class="form-label small">手机品牌</label>
+							<select id="phone-brand" class="form-select form-select-sm">
+								<option value="auto">自动检测</option>
+								<option value="vivo">VIVO</option>
+								<option value="oppo">OPPO</option>
+								<option value="huawei">华为</option>
+								<option value="xiaomi">小米</option>
+								<option value="samsung">三星</option>
+								<option value="standard">标准格式</option>
+							</select>
+						</div>
+						<div class="col-md-8">
+							<div class="form-check form-switch mt-4">
+								<input class="form-check-input" type="checkbox" id="message-aggregation">
+								<label class="form-check-label small" for="message-aggregation">
+									<i class="fas fa-layer-group"></i> 聚合相同来源消息
+								</label>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<!-- VIVO Specific Filters -->
+				<div id="vivo-filters" class="mb-3" style="display: none;">
+					<div class="card">
+						<div class="card-header py-2">
+							<h6 class="mb-0"><i class="fas fa-filter"></i> VIVO筛选选项</h6>
+						</div>
+						<div class="card-body py-2">
+							<div class="row g-2">
+								<div class="col-md-4">
+									<label for="sms-type-filter" class="form-label small">消息类型</label>
+									<select id="sms-type-filter" class="form-select form-select-sm">
+										<option value="all">全部</option>
+										<option value="1">接收消息</option>
+										<option value="2">发送消息</option>
+									</select>
+								</div>
+								<div class="col-md-4">
+									<label for="sim-card-filter" class="form-label small">SIM卡</label>
+									<select id="sim-card-filter" class="form-select form-select-sm">
+										<option value="all">全部</option>
+										<option value="1">卡1</option>
+										<option value="2">卡2</option>
+										<option value="3">卡3</option>
+									</select>
+								</div>
+								<div class="col-md-4">
+									<label for="verify-code-filter" class="form-label small">验证码</label>
+									<select id="verify-code-filter" class="form-select form-select-sm">
+										<option value="all">全部</option>
+										<option value="1">包含验证码</option>
+										<option value="0">普通消息</option>
+									</select>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
 
 								<!-- Chat Window -->
                 <div id="chat-window">
                     <p class="text-center text-muted">Select a contact to view messages</p>
+                </div>
+                
+                <!-- Statistics Section -->
+                <div class="mt-4">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-chart-bar"></i> Contact Statistics</h6>
+                            <div id="stats-container">
+                                <p class="text-center text-muted">Statistics will appear here after loading an SMS file</p>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-crown"></i> Top 10 Most Active Contacts</h6>
+                            <div id="top-contacts-container">
+                                <p class="text-center text-muted">Top contacts will appear here after loading an SMS file</p>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
