@@ -84,6 +84,8 @@ function handleFile(file) {
 document.getElementById("export-csv").addEventListener("click", exportCSV);
 document.getElementById("export-pdf").addEventListener("click", exportPDF);
 document.getElementById("export-json").addEventListener("click", exportJSON);
+document.getElementById("export-contacts").addEventListener("click", showContactExportModal);
+document.getElementById("confirm-contact-export").addEventListener("click", exportContactList);
 
 document.getElementById("toggle-search").addEventListener("click", () => {
     const searchBarContainer = document.getElementById("search-bar-container");
@@ -1184,5 +1186,212 @@ if (localStorage.getItem("darkMode") === "true") {
     document.body.classList.add("dark-mode");
     loadDarkModeCSS();
     darkModeToggle.textContent = "☀️ Light Mode";
+}
+
+// Contact Export Functions
+function showContactExportModal() {
+    if (Object.keys(smsData).length === 0) {
+        showErrorMessage("请先加载SMS文件后再导出联系人列表。");
+        return;
+    }
+    
+    const modal = new bootstrap.Modal(document.getElementById('contactExportModal'));
+    modal.show();
+}
+
+function exportContactList() {
+    // 获取用户选择的选项
+    const exportOptions = {
+        includeName: document.getElementById('export-contact-name').checked,
+        includePhone: document.getElementById('export-contact-phone').checked,
+        includeCount: document.getElementById('export-contact-count').checked,
+        respectAggregation: document.getElementById('export-respect-aggregation').checked,
+        format: document.querySelector('input[name="export-format"]:checked').value
+    };
+    
+    // 验证至少选择一个导出内容
+    if (!exportOptions.includeName && !exportOptions.includePhone && !exportOptions.includeCount) {
+        showErrorMessage("请至少选择一个导出内容。");
+        return;
+    }
+    
+    showLoadingIndicator(true);
+    
+    try {
+        // 获取联系人数据
+        const contactsData = getContactsData(exportOptions.respectAggregation);
+        
+        // 根据格式生成内容
+        let content = '';
+        let fileName = '';
+        let mimeType = '';
+        
+        const timestamp = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '');
+        
+        switch (exportOptions.format) {
+            case 'txt':
+                content = generateContactListTXT(contactsData, exportOptions);
+                fileName = `contacts_${timestamp}.txt`;
+                mimeType = 'text/plain;charset=utf-8';
+                break;
+            case 'csv':
+                content = generateContactListCSV(contactsData, exportOptions);
+                fileName = `contacts_${timestamp}.csv`;
+                mimeType = 'text/csv;charset=utf-8';
+                break;
+            case 'json':
+                content = generateContactListJSON(contactsData, exportOptions);
+                fileName = `contacts_${timestamp}.json`;
+                mimeType = 'application/json;charset=utf-8';
+                break;
+        }
+        
+        // 创建并下载文件
+        downloadFile(content, fileName, mimeType);
+        
+        // 关闭模态框
+        const modal = bootstrap.Modal.getInstance(document.getElementById('contactExportModal'));
+        modal.hide();
+        
+        showSuccessMessage(`联系人列表已成功导出为 ${exportOptions.format.toUpperCase()} 格式。`);
+        
+    } catch (error) {
+        console.error("Export error:", error);
+        showErrorMessage("导出联系人列表时发生错误，请重试。");
+    } finally {
+        showLoadingIndicator(false);
+    }
+}
+
+function getContactsData(respectAggregation) {
+    let contactsToExport = [];
+    
+    if (respectAggregation && messageAggregationEnabled) {
+        // 聚合模式
+        const aggregatedContacts = {};
+        
+        for (const [address, data] of Object.entries(smsData)) {
+            const filteredMessages = data.messages.filter(passesVivoFilters);
+            if (filteredMessages.length > 0) {
+                const contactName = data.name;
+                
+                if (!aggregatedContacts[contactName]) {
+                    aggregatedContacts[contactName] = {
+                        name: contactName,
+                        addresses: [],
+                        messageCount: 0
+                    };
+                }
+                
+                aggregatedContacts[contactName].addresses.push(address);
+                aggregatedContacts[contactName].messageCount += filteredMessages.length;
+            }
+        }
+        
+        contactsToExport = Object.values(aggregatedContacts).map(contact => ({
+            name: contact.name,
+            phone: contact.addresses.length > 1 ? 
+                `${contact.addresses.length}个号码: ${contact.addresses.join(', ')}` : 
+                contact.addresses[0],
+            messageCount: contact.messageCount,
+            isAggregated: contact.addresses.length > 1
+        }));
+        
+    } else {
+        // 非聚合模式
+        for (const [address, data] of Object.entries(smsData)) {
+            const filteredMessages = data.messages.filter(passesVivoFilters);
+            if (filteredMessages.length > 0) {
+                contactsToExport.push({
+                    name: data.name,
+                    phone: address,
+                    messageCount: filteredMessages.length,
+                    isAggregated: false
+                });
+            }
+        }
+    }
+    
+    // 按消息数量排序
+    return contactsToExport.sort((a, b) => b.messageCount - a.messageCount);
+}
+
+function generateContactListTXT(contactsData, options) {
+    let content = '联系人列表\n';
+    content += '='.repeat(50) + '\n';
+    content += `导出时间: ${new Date().toLocaleString('zh-CN')}\n`;
+    content += `总联系人数: ${contactsData.length}\n`;
+    content += `聚合模式: ${options.respectAggregation && messageAggregationEnabled ? '是' : '否'}\n\n`;
+    
+    contactsData.forEach((contact, index) => {
+        content += `${index + 1}. `;
+        
+        const parts = [];
+        if (options.includeName) parts.push(`名称: ${contact.name}`);
+        if (options.includePhone) parts.push(`号码: ${contact.phone}`);
+        if (options.includeCount) parts.push(`消息数: ${contact.messageCount}`);
+        
+        content += parts.join(' | ') + '\n';
+    });
+    
+    return content;
+}
+
+function generateContactListCSV(contactsData, options) {
+    const headers = [];
+    if (options.includeName) headers.push('联系人名称');
+    if (options.includePhone) headers.push('电话号码');
+    if (options.includeCount) headers.push('消息数量');
+    
+    let content = headers.join(',') + '\n';
+    
+    contactsData.forEach(contact => {
+        const row = [];
+        if (options.includeName) row.push(`"${contact.name}"`);
+        if (options.includePhone) row.push(`"${contact.phone}"`);
+        if (options.includeCount) row.push(contact.messageCount);
+        
+        content += row.join(',') + '\n';
+    });
+    
+    return '\ufeff' + content; // 添加BOM以支持中文
+}
+
+function generateContactListJSON(contactsData, options) {
+    const exportData = {
+        exportInfo: {
+            timestamp: new Date().toISOString(),
+            totalContacts: contactsData.length,
+            aggregationMode: options.respectAggregation && messageAggregationEnabled,
+            exportOptions: options
+        },
+        contacts: contactsData.map(contact => {
+            const contactObj = {};
+            if (options.includeName) contactObj.name = contact.name;
+            if (options.includePhone) contactObj.phone = contact.phone;
+            if (options.includeCount) contactObj.messageCount = contact.messageCount;
+            if (contact.isAggregated) contactObj.isAggregated = true;
+            return contactObj;
+        })
+    };
+    
+    return JSON.stringify(exportData, null, 2);
+}
+
+function downloadFile(content, fileName, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.style.display = 'none';
+    
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    // 清理URL对象
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
