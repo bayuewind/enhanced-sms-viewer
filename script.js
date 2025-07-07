@@ -1,3 +1,18 @@
+/*
+ * Enhanced SMS Viewer - JavaScript Module
+ * 
+ * Original work Copyright (c) 2024 Petr K.
+ * Enhanced with contact list export functionality by bayuewind (https://github.com/bayuewind)
+ * 
+ * Licensed under MIT License - see LICENSE file for details
+ * 
+ * Key Enhancements in this version:
+ * - Contact list export functionality (TXT, CSV, JSON formats)
+ * - Customizable export options with user selection
+ * - Support for aggregation mode in exports
+ * - Enhanced user interface and experience
+ */
+
 // Global variables
 let smsData = {};
 let filteredContacts = {};

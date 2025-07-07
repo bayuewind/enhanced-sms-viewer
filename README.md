@@ -1,6 +1,8 @@
-# **SMS Viewer and Exporter**
+# **Enhanced SMS Viewer and Exporter**
 
-A web-based application to parse, view, and manage SMS backup files (XML format) from the "SMS Backup & Restore"-App (not affiliated or connected with the developer) with advanced features like phone number normalization, contact filtering, and conversation export.
+**🚀 Enhanced Version** - A web-based application to parse, view, and manage SMS backup files (XML format) from the "SMS Backup & Restore"-App with advanced features including phone number normalization, contact filtering, conversation export, and **contact list export functionality**.
+
+> **📝 Note**: This is an enhanced version based on the original SMS Viewer project by [Petr K.](https://github.com/original-author), with additional features and improvements contributed by [bayuewind](https://github.com/bayuewind).
 
 ---
 
@@ -29,7 +31,15 @@ A web-based application to parse, view, and manage SMS backup files (XML format)
   - **JSON**: Machine-readable structured data.
   - **PDF**: Printable format for archiving.
 
-### **6. User-Friendly Design**
+### **6. Contact List Export** ⭐ **NEW**
+- Export complete contact lists with customizable options:
+  - **Multiple formats**: TXT, CSV, JSON
+  - **Selectable fields**: Contact names, phone numbers, message counts
+  - **Aggregation support**: Export merged contacts when aggregation is enabled
+  - **Smart filtering**: Respects current filter settings (brand-specific, contact filters)
+  - **Batch export**: Download all contacts with one click
+
+### **7. User-Friendly Design**
 - Drag-and-drop support for XML uploads.
 - Dynamic search and filter functionality for contacts and messages.
 - Light and dark mode options for accessibility.
@@ -55,8 +65,8 @@ A web-based application to parse, view, and manage SMS backup files (XML format)
 ### **Setup**
 1. Clone the repository:
    ```bash
-   git clone https://github.com/your-username/smsviewer.git
-   cd smsviewer
+   git clone https://github.com/bayuewind/enhanced-sms-viewer.git
+   cd enhanced-sms-viewer/smsviewer
    ```
 2. Open `index.html` in your browser.
 
@@ -64,10 +74,20 @@ A web-based application to parse, view, and manage SMS backup files (XML format)
 
 ## **Usage**
 
+### **Basic Usage**
 1. Drag and drop your SMS backup XML file into the upload area.
 2. Browse contacts and select a conversation to view messages.
 3. Use filters or search to find specific contacts or messages.
 4. Export conversations in your desired format (CSV, JSON, or PDF).
+
+### **Contact List Export** ⭐
+1. After loading your SMS file, click the **Export** dropdown menu.
+2. Select **"导出联系人列表" (Export Contact List)**.
+3. In the popup dialog, choose your export options:
+   - ✅ Contact names, phone numbers, message counts
+   - 📄 Format: TXT (plain text), CSV (spreadsheet), or JSON (structured data)
+   - 🔗 Use current aggregation settings (if enabled)
+4. Click **"导出" (Export)** to download your contact list.
 
 ---
 
@@ -114,11 +134,17 @@ We welcome contributions to improve the project! Here's how you can help:
 
 ## **License**
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. The original work is by Petr K., with modifications and enhancements by bayuewind. See the [LICENSE](LICENSE) file for details.
 
 ---
 
 ## **Acknowledgments**
 
-- Built with support from **OpenAI ChatGPT**.
-- Inspired by the need to manage SMS backups more effectively.
+- **Original Project**: Based on the excellent SMS Viewer by [Petr K.](https://github.com/original-author) under MIT License.
+- **Enhancements**: Contact list export functionality and UI improvements by [bayuewind](https://github.com/bayuewind).
+- **AI Assistance**: Built with support from **OpenAI Claude** and **OpenAI ChatGPT**.
+- **Inspiration**: Driven by the need to manage SMS backups more effectively and provide comprehensive contact management tools.
+
+## **Version History**
+
+See [CHANGELOG.md](CHANGELOG.md) for detailed version history and feature additions.

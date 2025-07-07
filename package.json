@@ -1,0 +1,60 @@
+{
+  "name": "enhanced-sms-viewer",
+  "version": "1.1.0",
+  "description": "Enhanced SMS Viewer with contact list export functionality - A web-based application to parse, view, and manage SMS backup files",
+  "main": "index.html",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "serve": "python3 -m http.server 8000",
+    "dev": "python3 -m http.server 8000"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bayuewind/enhanced-sms-viewer.git"
+  },
+  "keywords": [
+    "sms",
+    "viewer",
+    "exporter",
+    "contacts",
+    "messages",
+    "xml",
+    "parser",
+    "backup",
+    "android",
+    "web-app",
+    "javascript",
+    "bootstrap"
+  ],
+  "author": {
+    "name": "bayuewind",
+    "url": "https://github.com/bayuewind"
+  },
+  "contributors": [
+    {
+      "name": "Petr K.",
+      "url": "https://github.com/original-author",
+      "role": "Original Author"
+    },
+    {
+      "name": "bayuewind",
+      "url": "https://github.com/bayuewind",
+      "role": "Enhancement Developer"
+    }
+  ],
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/bayuewind/enhanced-sms-viewer/issues"
+  },
+  "homepage": "https://github.com/bayuewind/enhanced-sms-viewer#readme",
+  "dependencies": {},
+  "devDependencies": {},
+  "engines": {
+    "node": ">=12.0.0"
+  },
+  "browserslist": [
+    "> 1%",
+    "last 2 versions",
+    "not dead"
+  ]
+} 
