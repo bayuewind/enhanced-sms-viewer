@@ -53,6 +53,7 @@ uploadArea.addEventListener("drop", (e) => {
     handleFile(file);
 });
 fileInput.addEventListener("change", (e) => {
+    console.log(e)
     const file = e.target.files[0];
     handleFile(file);
 });
@@ -63,8 +64,11 @@ function handleFile(file) {
         return;
     }
     
-    if (file.type !== "text/xml" && !file.name.toLowerCase().endsWith('.xml')) {
-        showErrorMessage("Please upload a valid XML file.");
+    let verifyFileName = file.name.toLowerCase().endsWith('.xml')||file.name.toLowerCase().endsWith('.csv')
+    let veritifyFileType = file.type==="text/xml"||file.type==="text/csv"
+
+    if (!verifyFileName || !veritifyFileType ) {
+        showErrorMessage("Please upload a valid XML/csv file.");
         return;
     }
     
@@ -78,7 +82,7 @@ function handleFile(file) {
     const reader = new FileReader();
     reader.onload = (e) => {
         try {
-            parseXML(e.target.result);
+            file.type=="text/xml"?parseXML(e.target.result):parseCSV(e.target.result);
         } catch (error) {
             console.error("Error parsing XML:", error);
             showErrorMessage("Failed to parse XML file. Please ensure it's a valid SMS backup file.");
@@ -461,7 +465,10 @@ function parseXML(xmlString) {
     }
 }
 
-
+// Parse CSV file
+function parseCSV(csvString){
+    console.log(csvString,typeof(csvString))
+}
 
 document.getElementById("contact-search").addEventListener("input", (e) => {
     const searchTerm = e.target.value.toLowerCase();
